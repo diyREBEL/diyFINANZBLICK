@@ -1,6 +1,6 @@
 # Finanzblick
 
-Bankbuchungen (Excel-Export, z. B. Alternative Bank Schweiz) auswerten: Kategorien, Monatsübersicht, Grafiken.
+Bankbuchungen (Excel-Export, z. B. Alternative Bank Schweiz) für zwei Personen auswerten: Kategorien, Monatsübersicht, Haushaltsvergleich, Grafiken.
 
 App: https://diyrebel.github.io/diyFINANZBLICK/
 

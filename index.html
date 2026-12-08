@@ -335,8 +335,9 @@ const mLabel = k => { const [y, m] = k.split('-'); return MONL[+m - 1] + ' ' + y
 const dLabel = d => { const [y, m, dd] = d.split('-'); return dd + '.' + m + '.' + y; };
 const fmtK = v => Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('de-CH', {maximumFractionDigits: 1}) + 'k' : String(Math.round(v));
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const CHANGELOG = [
+  ['1.2.1', '08.12.2026', ['Ausgleich zwischen euch («Zwischen uns») zählt in der Personen-Ansicht zu den Einnahmen bzw. wird abgezogen; im Haushalt bleibt er neutral', 'Haushaltsvergleich mit den Zeilen «Ausgleich» und «Verfügbar»']],
   ['1.2.0', '08.12.2026', ['Umbuchungen zwischen euch werden automatisch erkannt (gleicher Betrag, Gegenbuchung innert 5 Tagen)', 'Monatsbudgets pro Kategorie, mit Richtwerten der Budgetberatung Schweiz', 'Fixkosten und variable Kosten, wiederkehrende Zahlungen werden erkannt', 'Namen der Personen änderbar', 'Steuerübersicht pro Jahr', 'Versionsanzeige']],
   ['1.1.0', '07.12.2026', ['Zwei Personen mit Haushaltsvergleich', 'Kuchendiagramm und Auswahl einzelner Monate', 'Kategorie-Dialog nach dem Import']],
   ['1.0.0', '07.12.2026', ['Verschlüsselung (AES-256), Face ID, automatische Sperre, verschlüsseltes Backup']]
@@ -703,12 +704,12 @@ function fnv(str, seed) { let h = seed >>> 0; for (let i = 0; i < str.length; i+
 function prepTx(t) { t.low = (t.text || '').toLowerCase(); return t; }
 function inPeriod(t) { return S.year === 'all' || t.date.startsWith(S.year); }
 function agg(list) {
-  const r = {inc: 0, exp: 0, tr: 0, by: {}};
+  const r = {inc: 0, exp: 0, tr: 0, aus: 0, by: {}};
   for (const t of list) {
     const c = getCat(t.cat);
     const b = r.by[c.id] || (r.by[c.id] = {sum: 0, n: 0});
     b.n++;
-    if (c.type === 'transfer') { r.tr += t.amount; b.sum += t.amount; }
+    if (c.type === 'transfer') { r.tr += t.amount; b.sum += t.amount; if (c.id === 'intern') r.aus += t.amount; }
     else if (t.amount > 0) { r.inc += t.amount; b.sum += t.amount; }
     else { r.exp -= t.amount; b.sum -= t.amount; }
   }
@@ -719,9 +720,9 @@ function monthSeries(list) {
   const m = {};
   for (const t of list) {
     const k = t.date.slice(0, 7);
-    const o = m[k] || (m[k] = {key: k, inc: 0, exp: 0, tr: 0, n: 0});
+    const o = m[k] || (m[k] = {key: k, inc: 0, exp: 0, tr: 0, aus: 0, n: 0});
     const c = getCat(t.cat); o.n++;
-    if (c.type === 'transfer') o.tr += t.amount; else if (t.amount > 0) o.inc += t.amount; else o.exp -= t.amount;
+    if (c.type === 'transfer') { o.tr += t.amount; if (c.id === 'intern') o.aus += t.amount; } else if (t.amount > 0) o.inc += t.amount; else o.exp -= t.amount;
   }
   const keys = Object.keys(m).sort();
   let [y, mo] = keys[0].split('-').map(Number);
@@ -729,7 +730,7 @@ function monthSeries(list) {
   const out = [];
   while (y < ey || (y === ey && mo <= em)) {
     const k = y + '-' + String(mo).padStart(2, '0');
-    out.push(m[k] || {key: k, inc: 0, exp: 0, tr: 0, n: 0});
+    out.push(m[k] || {key: k, inc: 0, exp: 0, tr: 0, aus: 0, n: 0});
     if (++mo > 12) { mo = 1; y++; }
   }
   return out;
@@ -1161,6 +1162,13 @@ function pieCard(by, total, nM, o = {}) {
 }
 
 /* Budget (Haushalt, pro Monat) */
+/* Ausgleich zwischen den Personen: im Haushalt neutral, in der Personen-Ansicht Teil der Einnahmen */
+const otherName = () => pName((S.persons.find(x => x.id !== S.who) || {}).id);
+const ausSub = aus => `inkl. Ausgleich ${aus > 0 ? '+' : '−'}${chf0(Math.abs(aus))}`;
+function ausInfo(aus) {
+  if (!aus) return '';
+  return `<div class="info">${aus > 0 ? `Dazu kommt der Ausgleich von ${esc(otherName())}: <b>+${chf(aus)}</b>. Er ist in den Einnahmen oben enthalten.` : `Davon geht der Ausgleich an ${esc(otherName())}: <b>−${chf(-aus)}</b>. Er ist von den Einnahmen oben abgezogen.`}</div>`;
+}
 function budgetCard(monthKey) {
   const ids = S.cats.filter(c => c.type === 'expense' && S.budgets[c.id] > 0).map(c => c.id);
   const head = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><h2>Budget ${monthKey ? mLabel(monthKey) : ''}</h2><p class="hint">Haushalt, beide Personen · ${monthKey && S.year.length !== 7 ? 'Monat oben wählbar' : 'Monatsbudget pro Kategorie'}</p></div><button class="link" data-act="budgetedit">Bearbeiten</button></div>`;
@@ -1294,7 +1302,8 @@ function vHousehold() {
   if (!S.selM || !ms.some(m => m.key === S.selM)) S.selM = ms.length ? ms[ms.length - 1].key : null;
   const saldo = a.inc - a.exp, rate = a.inc > 0 ? saldo / a.inc * 100 : null;
   const sg = v => (v >= 0 ? '+' : '−') + chf0(Math.abs(v));
-  const q = x => x.inc > 0 ? ((x.inc - x.exp) / x.inc * 100).toFixed(0) + ' %' : '–';
+  const q = x => x.inc + x.aus > 0 ? ((x.inc + x.aus - x.exp) / (x.inc + x.aus) * 100).toFixed(0) + ' %' : '–';
+  const hasAus = Math.abs(aa.aus) > 0.004 || Math.abs(ab.aus) > 0.004;
   const shA = a.exp ? aa.exp / a.exp * 100 : 0;
   let h = demoBanner() + personSeg() + yearChips();
   h += `<div class="kpis">
@@ -1307,9 +1316,12 @@ function vHousehold() {
   h += `<div class="card"><h2>Personen im Vergleich</h2><p class="hint">${isM ? mLabel(S.year) : 'Summe im gewählten Zeitraum'} · CHF</p>
     <table class="cmp"><thead><tr><th></th>${th(A, 0)}${th(B, 1)}</tr></thead><tbody>
     <tr><td>Einnahmen</td><td>${chf0(aa.inc)}</td><td>${chf0(ab.inc)}</td></tr>
+    ${hasAus ? `<tr><td>Ausgleich</td><td>${sg(aa.aus)}</td><td>${sg(ab.aus)}</td></tr>
+    <tr><td>Verfügbar</td><td>${chf0(aa.inc + aa.aus)}</td><td>${chf0(ab.inc + ab.aus)}</td></tr>` : ''}
     <tr><td>Ausgaben</td><td>${chf0(aa.exp)}</td><td>${chf0(ab.exp)}</td></tr>
-    <tr><td>Saldo</td><td style="color:${aa.inc - aa.exp >= 0 ? 'var(--pos)' : 'var(--neg)'}">${sg(aa.inc - aa.exp)}</td><td style="color:${ab.inc - ab.exp >= 0 ? 'var(--pos)' : 'var(--neg)'}">${sg(ab.inc - ab.exp)}</td></tr>
+    <tr><td>Saldo</td><td style="color:${aa.inc + aa.aus - aa.exp >= 0 ? 'var(--pos)' : 'var(--neg)'}">${sg(aa.inc + aa.aus - aa.exp)}</td><td style="color:${ab.inc + ab.aus - ab.exp >= 0 ? 'var(--pos)' : 'var(--neg)'}">${sg(ab.inc + ab.aus - ab.exp)}</td></tr>
     <tr><td>Sparquote</td><td>${q(aa)}</td><td>${q(ab)}</td></tr></tbody></table>
+    ${hasAus ? `<p class="hint" style="margin:8px 0 0">Verfügbar = Einnahmen ± Ausgleich «Zwischen uns». Für den Haushalt ist der Ausgleich neutral.</p>` : ''}
     <p class="hint" style="margin:14px 0 0">Anteil an den Ausgaben</p>
     <div class="share"><div style="width:${shA.toFixed(1)}%;background:var(--pa);border-radius:7px 0 0 7px"></div><div style="width:${(100 - shA).toFixed(1)}%;background:var(--pb);border-radius:0 7px 7px 0"></div></div>
     <div class="sharel"><span>${esc(A.name)} <b>${shA.toFixed(0)} %</b></span><span>${esc(B.name)} <b>${(100 - shA).toFixed(0)} %</b></span></div></div>`;
@@ -1331,7 +1343,7 @@ function vHousehold() {
   h += `<div class="card"><h2>Kategorien im Vergleich</h2><p class="hint">Links ${esc(A.name)}, rechts ${esc(B.name)} · CHF</p>
     ${cats.length ? cats.map(r => `<div class="bf"><div class="c">${esc(r.c.name)}</div><div class="r"><div>${r.x ? chf0(r.x) : '–'}<i style="width:${w(r.x)};background:var(--pa);border-radius:4px 0 0 4px"></i></div><div><i style="width:${w(r.y)};background:var(--pb);border-radius:0 4px 4px 0"></i>${r.y ? chf0(r.y) : '–'}</div></div></div>`).join('') : '<p class="empty">Keine Ausgaben in diesem Zeitraum.</p>'}</div>`;
   h += `<div class="card"><h2>Einnahmen nach Kategorie</h2><p class="hint">Haushalt</p>${catBars(a.by, 'income', a.inc, {nM})}</div>`;
-  if (S.cats.some(c => c.type === 'transfer' && a.by[c.id])) h += `<div class="card"><h2>Umbuchungen & Sparen</h2><p class="hint">Nicht in Einnahmen und Ausgaben enthalten, z. B. «Zwischen uns»</p>${catBars(a.by, 'transfer', 0, {nM})}</div>`;
+  if (S.cats.some(c => c.type === 'transfer' && a.by[c.id])) h += `<div class="card"><h2>Umbuchungen & Sparen</h2><p class="hint">Nicht in Einnahmen und Ausgaben des Haushalts enthalten</p>${catBars(a.by, 'transfer', 0, {nM})}</div>`;
   h += `<div class="foot">${ICON.lock}Alle Daten bleiben auf diesem Gerät</div>`;
   return h;
 }
@@ -1384,13 +1396,14 @@ function vOverview() {
   if (S.who === 'all') return vHousehold();
   const scope = S.tx.filter(mine), list = scope.filter(inPeriod), isM = S.year.length === 7;
   const ctx = isM ? scope.filter(t => t.date.startsWith(S.year.slice(0, 4))) : list;
-  const a = agg(list), md = monthSeries(ctx), nM = isM ? 1 : Math.max(1, monthSeries(list).length);
+  const a = agg(list), md = monthSeries(ctx).map(m => ({...m, inc: m.inc + m.aus})), nM = isM ? 1 : Math.max(1, monthSeries(list).length);
   if (isM) S.selM = S.year;
   if (!S.selM || !md.some(m => m.key === S.selM)) S.selM = md.length ? md[md.length - 1].key : null;
-  const saldo = a.inc - a.exp, rate = a.inc > 0 ? saldo / a.inc * 100 : null;
+  const incP = a.inc + a.aus;
+  const saldo = incP - a.exp, rate = incP > 0 ? saldo / incP * 100 : null;
   let h = demoBanner() + personSeg() + yearChips();
   h += `<div class="kpis">
-    ${kpi('Einnahmen', money(a.inc), 'Ø ' + chf0(a.inc / nM) + ' pro Monat', 'var(--inc)')}
+    ${kpi('Einnahmen', money(incP), a.aus ? ausSub(a.aus) : 'Ø ' + chf0(incP / nM) + ' pro Monat', 'var(--inc)')}
     ${kpi('Ausgaben', money(a.exp), 'Ø ' + chf0(a.exp / nM) + ' pro Monat', 'var(--exp)')}
     ${kpi('Saldo', money(saldo, true), isM ? mLabel(S.year) : nM + (nM === 1 ? ' Monat' : ' Monate'), null, saldo >= 0 ? 'pos' : 'neg')}
     ${kpi('Sparquote', rate == null ? '–' : rate.toFixed(0) + ' %', 'Anteil vom Einkommen', null, rate == null ? '' : rate >= 0 ? 'pos' : 'neg')}
@@ -1403,8 +1416,8 @@ function vOverview() {
     ${saldoSVG(md, S.selM, 'sa-' + S.who + S.year.slice(0, 4))}</div>`;
   h += `<div class="card"><h2>Ausgaben nach Kategorie</h2><p class="hint">${isM ? mLabel(S.year) + ' · ' : ''}Antippen zeigt die Buchungen</p>${pieCard(a.by, a.exp, nM)}</div>`;
   h += fixCard(list, nM);
-  h += `<div class="card"><h2>Einnahmen nach Kategorie</h2><p class="hint">Antippen zeigt die Buchungen</p>${catBars(a.by, 'income', a.inc, {nM})}</div>`;
-  if (S.cats.some(c => c.type === 'transfer' && a.by[c.id])) h += `<div class="card"><h2>Umbuchungen & Sparen</h2><p class="hint">Nicht in Einnahmen und Ausgaben enthalten</p>${catBars(a.by, 'transfer', 0, {nM})}</div>`;
+  h += `<div class="card"><h2>Einnahmen nach Kategorie</h2><p class="hint">Antippen zeigt die Buchungen</p>${catBars(a.by, 'income', a.inc, {nM})}${ausInfo(a.aus)}</div>`;
+  if (S.cats.some(c => c.type === 'transfer' && a.by[c.id])) h += `<div class="card"><h2>Umbuchungen & Sparen</h2><p class="hint">Nicht in den Ausgaben enthalten. «Zwischen uns» zählt in dieser Ansicht als Ausgleich zu den Einnahmen.</p>${catBars(a.by, 'transfer', 0, {nM})}</div>`;
   h += `<div class="foot">${ICON.lock}Alle Daten bleiben auf diesem Gerät</div>`;
   return h;
 }
@@ -1419,19 +1432,20 @@ function vMonth() {
   const a = agg(list);
   const others = all.filter(m => m.key !== S.month && m.n > 0);
   const avgExp = others.length ? others.reduce((s, m) => s + m.exp, 0) / others.length : null;
-  const avgInc = others.length ? others.reduce((s, m) => s + m.inc, 0) / others.length : null;
+  const pers = S.who !== 'all', aus = pers ? a.aus : 0, incP = a.inc + aus;
+  const avgInc = others.length ? others.reduce((s, m) => s + m.inc + (pers ? m.aus : 0), 0) / others.length : null;
   const cmp = (v, avg) => avg ? (v >= avg ? '+' : '−') + Math.abs((v - avg) / avg * 100).toFixed(0) + ' % zum Ø' : '';
-  const saldo = a.inc - a.exp;
+  const saldo = incP - a.exp;
   let h = demoBanner() + personSeg();
   h += `<div class="stepper"><button data-act="mprev" ${idx <= 0 ? 'disabled' : ''} aria-label="Vormonat">${ICON.left}</button><b>${mLabel(S.month)}</b><button data-act="mnext" ${idx >= keys.length - 1 ? 'disabled' : ''} aria-label="Nächster Monat">${ICON.right}</button></div>`;
   h += `<div class="kpis">
-    ${kpi('Einnahmen', money(a.inc), cmp(a.inc, avgInc), 'var(--inc)')}
+    ${kpi('Einnahmen', money(incP), aus ? ausSub(aus) : cmp(incP, avgInc), 'var(--inc)')}
     ${kpi('Ausgaben', money(a.exp), cmp(a.exp, avgExp), 'var(--exp)')}
-    ${kpi('Saldo', money(saldo, true), a.inc > 0 ? 'Sparquote ' + (saldo / a.inc * 100).toFixed(0) + ' %' : '', null, saldo >= 0 ? 'pos' : 'neg')}
+    ${kpi('Saldo', money(saldo, true), incP > 0 ? 'Sparquote ' + (saldo / incP * 100).toFixed(0) + ' %' : '', null, saldo >= 0 ? 'pos' : 'neg')}
     ${kpi('Buchungen', String(list.length), a.tr ? 'Umbuchungen ' + (a.tr > 0 ? '+' : '−') + chf0(Math.abs(a.tr)) : '')}
   </div>`;
   h += `<div class="card"><h2>Ausgaben</h2><p class="hint">Kategorie antippen zeigt die Buchungen</p>${pieCard(a.by, a.exp, 1, {expand: true, list})}</div>`;
-  h += `<div class="card"><h2>Einnahmen</h2><p class="hint">Kategorie antippen zeigt die Buchungen</p>${catBars(a.by, 'income', a.inc, {expand: true, list})}</div>`;
+  h += `<div class="card"><h2>Einnahmen</h2><p class="hint">Kategorie antippen zeigt die Buchungen</p>${catBars(a.by, 'income', a.inc, {expand: true, list})}${ausInfo(aus)}</div>`;
   if (S.cats.some(c => c.type === 'transfer' && a.by[c.id])) h += `<div class="card"><h2>Umbuchungen & Sparen</h2><p class="hint">Nicht in Einnahmen und Ausgaben enthalten</p>${catBars(a.by, 'transfer', 0, {expand: true, list})}</div>`;
   const top = list.filter(t => t.amount < 0 && getCat(t.cat).type !== 'transfer').sort((x, y) => x.amount - y.amount).slice(0, 5);
   if (S.who === 'all') h += budgetCard(S.month);

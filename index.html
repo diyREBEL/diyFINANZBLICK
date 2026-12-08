@@ -89,6 +89,7 @@ svg text{font-family:inherit}
 .cr .h{display:flex;align-items:center;gap:9px}
 .cr .n{flex:1;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cr .a{font-variant-numeric:tabular-nums;font-weight:650;font-size:15px;white-space:nowrap}
+.chev{width:14px;height:14px;color:var(--t3);flex:none}
 .cr .chev{width:14px;height:14px;color:var(--t3);flex:none;transition:transform .2s}
 .cr.open .chev{transform:rotate(90deg)}
 .track{height:8px;background:var(--card2);border-radius:4px;margin:8px 0 5px;overflow:hidden}
@@ -335,8 +336,9 @@ const mLabel = k => { const [y, m] = k.split('-'); return MONL[+m - 1] + ' ' + y
 const dLabel = d => { const [y, m, dd] = d.split('-'); return dd + '.' + m + '.' + y; };
 const fmtK = v => Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('de-CH', {maximumFractionDigits: 1}) + 'k' : String(Math.round(v));
 
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.2';
 const CHANGELOG = [
+  ['1.2.2', '08.12.2026', ['«Diverses» und «Übrige Einnahmen» lassen sich löschen. Buchungen ohne Kategorie öffnen dann das Zuordnungsfenster und werden oben als offen angezeigt.']],
   ['1.2.1', '08.12.2026', ['Ausgleich zwischen euch («Zwischen uns») zählt in der Personen-Ansicht zu den Einnahmen bzw. wird abgezogen; im Haushalt bleibt er neutral', 'Haushaltsvergleich mit den Zeilen «Ausgleich» und «Verfügbar»']],
   ['1.2.0', '08.12.2026', ['Umbuchungen zwischen euch werden automatisch erkannt (gleicher Betrag, Gegenbuchung innert 5 Tagen)', 'Monatsbudgets pro Kategorie, mit Richtwerten der Budgetberatung Schweiz', 'Fixkosten und variable Kosten, wiederkehrende Zahlungen werden erkannt', 'Namen der Personen änderbar', 'Steuerübersicht pro Jahr', 'Versionsanzeige']],
   ['1.1.0', '07.12.2026', ['Zwei Personen mit Haushaltsvergleich', 'Kuchendiagramm und Auswahl einzelner Monate', 'Kategorie-Dialog nach dem Import']],
@@ -382,7 +384,7 @@ const DEFAULT_CATS = [
   {id:'steuern', name:'Steuern & Gebühren', type:'expense', color:PAL[7], kw:['steueramt','steuerverwaltung','steuern','staatssteuer','gemeindesteuer','serafe','kontoführung','kontofuehrung','spesen','gebühr','gebuehr','jahresgebühr']},
   {id:'versicherung', name:'Versicherungen', type:'expense', color:PAL[4], kw:['versicherung','krankenkasse','css','helsana','swica','sanitas','visana','concordia','groupe mutuel','kpt','atupri','assura','sympany','öKK','mobiliar','axa','allianz','generali','helvetia','baloise','vaudoise','smile','suva']},
   {id:'gesundheit', name:'Gesundheit', type:'expense', color:PAL[5], kw:['apotheke','amavita','sun store','sunstore','pharmacie','coop vitality','drogerie','arzt','praxis','zahnarzt','spital','klinik','physio','optiker','fielmann','labor']},
-  {id:'restaurant', name:'Restaurant & Take-away', type:'expense', color:PAL[1], kw:['restaurant','café','cafe','caffè','mcdonald','burger king','starbucks','pizza','take away','takeaway','sushi','kebab','bar','eat.ch','just eat','smood','uber eats','mensa','kantine','beck','tibits']},
+  {id:'restaurant', name:'Restaurant & Take-away', type:'expense', color:PAL[1], kw:['restaurant','café','cafe','caffè','mcdonald','burger king','starbucks','pizza','pizzeria','ristorante','trattoria','osteria','gasthaus','gasthof','bistro','brasserie','take away','takeaway','sushi','kebab','bar','eat.ch','just eat','smood','uber eats','mensa','kantine','beck','tibits']},
   {id:'mobilitaet', name:'Mobilität', type:'expense', color:PAL[3], kw:['sbb','zvv','bls','postauto','bernmobil','vbz','tankstelle','migrol','avia','shell','bp','esso','tamoil','socar','agrola','coop pronto','parking','parkhaus','parkuhr','mobility','uber','taxi','garage','vignette','strassenverkehrsamt','tcs','publibike','velo']},
   {id:'wohnen', name:'Wohnen & Energie', type:'expense', color:PAL[2], kw:['miete','mietzins','nebenkosten','hypothek','verwaltung','immobilien','liegenschaft','ewz','ekz','bkw','ckw','groupe e','elektrizität','elektrizitaet','strom','wasserwerk','erdgas','heizöl','heizoel','energie']},
   {id:'abos', name:'Telefon, Internet & Abos', type:'expense', color:PAL[0], kw:['swisscom','sunrise','salt','wingo','yallo','quickline','init7','netflix','spotify','apple.com','itunes','google','disney','youtube','microsoft','adobe','zattoo','blue tv','abo']},
@@ -413,10 +415,10 @@ function sanitizeCats(cats) {
     id: String(c.id), name: String(c.name).slice(0, 60),
     type: ['expense','income','transfer'].includes(c.type) ? c.type : 'expense',
     color: validColor(c.color), kw: Array.isArray(c.kw) ? c.kw.map(k => String(k).toLowerCase().trim()).filter(Boolean) : [],
-    fixed: !!c.fixed
+    fixed: !!c.fixed, hidden: !!c.hidden
   }));
   for (const f of DEFAULT_CATS.filter(c => c.fixed)) if (!out.some(c => c.id === f.id)) out.push(clone(f));
-  out.forEach(c => { if (c.id === 'diverses' || c.id === 'uebrige-einnahmen') { c.fixed = true; c.kw = []; c.type = c.id === 'diverses' ? 'expense' : 'income'; } });
+  out.forEach(c => { if (c.id === 'diverses' || c.id === 'uebrige-einnahmen') { c.fixed = true; c.kw = []; c.type = c.id === 'diverses' ? 'expense' : 'income'; if (c.hidden) c.name = 'Ohne Kategorie'; } else c.hidden = false; });
   return out;
 }
 const saveCats = () => { compile(); persist(); };
@@ -1162,6 +1164,12 @@ function pieCard(by, total, nM, o = {}) {
 }
 
 /* Budget (Haushalt, pro Monat) */
+/* Gelöschte Auffangkategorie: Buchungen gelten als «Ohne Kategorie» und warten auf Zuordnung */
+const isOpen = t => getCat(t.cat).hidden;
+function openBanner() {
+  const n = S.tx.filter(t => mine(t) && isOpen(t)).length;
+  return n ? `<div class="banner"><span><b>${n}</b> ${n === 1 ? 'Buchung' : 'Buchungen'} ohne Kategorie</span><button class="btn sm" data-act="reviewopen">Zuordnen</button></div>` : '';
+}
 /* Ausgleich zwischen den Personen: im Haushalt neutral, in der Personen-Ansicht Teil der Einnahmen */
 const otherName = () => pName((S.persons.find(x => x.id !== S.who) || {}).id);
 const ausSub = aus => `inkl. Ausgleich ${aus > 0 ? '+' : '−'}${chf0(Math.abs(aus))}`;
@@ -1170,7 +1178,7 @@ function ausInfo(aus) {
   return `<div class="info">${aus > 0 ? `Dazu kommt der Ausgleich von ${esc(otherName())}: <b>+${chf(aus)}</b>. Er ist in den Einnahmen oben enthalten.` : `Davon geht der Ausgleich an ${esc(otherName())}: <b>−${chf(-aus)}</b>. Er ist von den Einnahmen oben abgezogen.`}</div>`;
 }
 function budgetCard(monthKey) {
-  const ids = S.cats.filter(c => c.type === 'expense' && S.budgets[c.id] > 0).map(c => c.id);
+  const ids = S.cats.filter(c => c.type === 'expense' && !c.hidden && S.budgets[c.id] > 0).map(c => c.id);
   const head = `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><h2>Budget ${monthKey ? mLabel(monthKey) : ''}</h2><p class="hint">Haushalt, beide Personen · ${monthKey && S.year.length !== 7 ? 'Monat oben wählbar' : 'Monatsbudget pro Kategorie'}</p></div><button class="link" data-act="budgetedit">Bearbeiten</button></div>`;
   if (!ids.length) return `<div class="card">${head}<p class="empty">Noch keine Budgets festgelegt.</p><button class="btn" data-act="budgetedit" style="margin-top:8px">Budgets festlegen</button></div>`;
   if (!monthKey) return `<div class="card">${head}<p class="empty">Keine Buchungen vorhanden.</p></div>`;
@@ -1192,7 +1200,7 @@ function budgetCard(monthKey) {
   return h + (pace != null ? `<p class="hint" style="margin:8px 0 0">Der graue Strich zeigt, wie weit der Monat fortgeschritten ist.</p>` : '') + '</div>';
 }
 function openBudgetEditor() {
-  const cs = S.cats.filter(c => c.type === 'expense');
+  const cs = S.cats.filter(c => c.type === 'expense' && !c.hidden);
   openSheet(`<div class="stitle">Budgets pro Monat</div><p class="sh-sub">Für den Haushalt, beide Personen zusammen. Leer lassen = kein Budget.</p>
     <button class="btn ghost" data-act="budgetref" style="margin:12px 0 4px">Richtwerte übernehmen</button>
     <p class="hint" style="font-size:12px;color:var(--t2);margin:0 2px 8px">${esc(RW_SOURCE)}. Kinderbetreuung, Restaurant, Auto, Ferien und Sparen gehören dort zum frei verfügbaren Betrag und haben keinen Richtwert.</p>
@@ -1305,7 +1313,7 @@ function vHousehold() {
   const q = x => x.inc + x.aus > 0 ? ((x.inc + x.aus - x.exp) / (x.inc + x.aus) * 100).toFixed(0) + ' %' : '–';
   const hasAus = Math.abs(aa.aus) > 0.004 || Math.abs(ab.aus) > 0.004;
   const shA = a.exp ? aa.exp / a.exp * 100 : 0;
-  let h = demoBanner() + personSeg() + yearChips();
+  let h = demoBanner() + openBanner() + personSeg() + yearChips();
   h += `<div class="kpis">
     ${kpi('Einnahmen', money(a.inc), nM > 1 ? 'Ø ' + chf0(a.inc / nM) + ' pro Monat' : 'beide zusammen', 'var(--inc)')}
     ${kpi('Ausgaben', money(a.exp), nM > 1 ? 'Ø ' + chf0(a.exp / nM) + ' pro Monat' : 'beide zusammen', 'var(--exp)')}
@@ -1401,7 +1409,7 @@ function vOverview() {
   if (!S.selM || !md.some(m => m.key === S.selM)) S.selM = md.length ? md[md.length - 1].key : null;
   const incP = a.inc + a.aus;
   const saldo = incP - a.exp, rate = incP > 0 ? saldo / incP * 100 : null;
-  let h = demoBanner() + personSeg() + yearChips();
+  let h = demoBanner() + openBanner() + personSeg() + yearChips();
   h += `<div class="kpis">
     ${kpi('Einnahmen', money(incP), a.aus ? ausSub(a.aus) : 'Ø ' + chf0(incP / nM) + ' pro Monat', 'var(--inc)')}
     ${kpi('Ausgaben', money(a.exp), 'Ø ' + chf0(a.exp / nM) + ' pro Monat', 'var(--exp)')}
@@ -1481,15 +1489,15 @@ function vTx() {
   if (!S.tx.filter(mine).length) return noData();
   const opts = ['<option value="all">Alle Kategorien</option>'].concat(['expense', 'income', 'transfer'].map(tp =>
     `<optgroup label="${TYPE_L[tp]}">${S.cats.filter(c => c.type === tp).map(c => `<option value="${c.id}" ${S.fcat === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`)).join('');
-  return demoBanner() + personSeg() + yearChips() + `<div class="search"><input type="search" id="q" placeholder="Text oder Betrag suchen" value="${esc(S.q)}" autocomplete="off" autocorrect="off"></div>
+  return demoBanner() + openBanner() + personSeg() + yearChips() + `<div class="search"><input type="search" id="q" placeholder="Text oder Betrag suchen" value="${esc(S.q)}" autocomplete="off" autocorrect="off"></div>
     <select id="fcat">${opts}</select><div id="txlist">${txListHTML()}</div>`;
 }
 
 function vCats() {
   const counts = {}; for (const t of S.tx) counts[t.cat] = (counts[t.cat] || 0) + 1;
-  let h = `<div class="card" style="font-size:14px;color:var(--t2)">Buchungen werden über <b style="color:var(--t1)">Stichwörter</b> zugeordnet. Die erste passende Kategorie gewinnt (Reihenfolge innerhalb der Gruppe). Was nicht passt, landet in «Diverses» bzw. «Übrige Einnahmen».</div>`;
+  let h = `<div class="card" style="font-size:14px;color:var(--t2)">Buchungen werden über <b style="color:var(--t1)">Stichwörter</b> zugeordnet. Die erste passende Kategorie gewinnt (Reihenfolge innerhalb der Gruppe). Was nicht passt, landet in «Diverses» bzw. «Übrige Einnahmen». Löschst du diese, bleibt es «Ohne Kategorie» und du ordnest es im Zuordnungsfenster zu.</div>`;
   for (const tp of ['expense', 'income', 'transfer']) {
-    const cs = S.cats.filter(c => c.type === tp);
+    const cs = S.cats.filter(c => c.type === tp && !c.hidden);
     h += `<div class="secttl">${tp === 'expense' ? 'Ausgaben' : tp === 'income' ? 'Einnahmen' : 'Umbuchungen (neutral)'}</div><div class="card" style="padding-top:4px;padding-bottom:4px">`;
     h += cs.length ? cs.map(c => `<button class="catcard" data-act="editcat" data-c="${c.id}"><i class="dot" style="background:${c.color}"></i>
       <span class="n"><b>${esc(c.name)}</b><span>${c.fixed ? 'Auffangkategorie' : c.kw.length + ' Stichwörter: ' + esc(c.kw.slice(0, 6).join(', '))}</span></span>
@@ -1497,6 +1505,7 @@ function vCats() {
     h += '</div>';
   }
   h += `<button class="btn" data-act="newcat" style="margin-top:14px">Neue Kategorie</button>`;
+  for (const c of S.cats.filter(x => x.hidden)) h += `<button class="btn ghost" data-act="crestore" data-c="${c.id}" style="margin-top:10px">«${c.id === 'diverses' ? 'Diverses' : 'Übrige Einnahmen'}» wieder verwenden</button>`;
   return h;
 }
 
@@ -1595,7 +1604,7 @@ function drawReview() {
     <p class="hint" id="rvHint" style="font-size:13px;color:var(--t2);margin:6px 2px 0">${rvHint(rvCount(R2.kw))}</p>
     <div class="lmsg" id="lmsg"></div>
     <div class="row2"><button class="btn ghost" data-act="rvskip">Überspringen</button><button class="btn" data-act="rvok">Zuordnen</button></div>
-    ${q.length > 1 ? `<button class="link" data-act="rvend" style="margin-top:12px;width:100%">Restliche ${q.length - 1} in «${t.amount < 0 ? 'Diverses' : 'Übrige Einnahmen'}» lassen</button>` : ''}`);
+    ${q.length > 1 ? `<button class="link" data-act="rvend" style="margin-top:12px;width:100%">Restliche ${q.length - 1} ${getCat(t.cat).hidden ? 'später zuordnen' : `in «${t.amount < 0 ? 'Diverses' : 'Übrige Einnahmen'}» lassen`}</button>` : ''}`);
 }
 function rvAssign(t, cid, kw) {
   if (kw) { const c = getCat(cid); if (c && !c.fixed && !c.kw.includes(kw)) { c.kw.push(kw); compile(); } }
@@ -1610,7 +1619,7 @@ function suggest(text) {
 }
 function openTx(id) {
   const t = S.tx.find(x => x.id === id); if (!t) return;
-  const options = S.cats.filter(c => fits(c, t.amount));
+  const options = S.cats.filter(c => fits(c, t.amount) && !c.hidden);
   S.sheet = {id, sel: t.cat};
   openSheet(`<div class="sh-amt ${t.amount > 0 ? 'pos' : ''}">${t.amount > 0 ? '+' : '−'}${chf(Math.abs(t.amount))}</div>
     <div class="sh-sub">${dLabel(t.date)} · ${t.amount > 0 ? 'Gutschrift' : 'Belastung'}</div>
@@ -1642,10 +1651,11 @@ function drawCatEditor() {
     <label class="field"><span>Name</span><input type="text" id="ceName" value="${esc(c.name)}" maxlength="60"></label>
     <h3>Art</h3><div class="seg">${['expense', 'income', 'transfer'].map(tp => `<button data-act="ctype" data-t="${tp}" class="${c.type === tp ? 'on' : ''}" ${c.fixed ? 'disabled' : ''}>${TYPE_L[tp]}</button>`).join('')}</div>
     <h3>Farbe</h3><div class="sw">${SWATCH.map(col => `<button data-act="ccol" data-col="${col}" class="${c.color === col ? 'on' : ''}" style="background:${col}" aria-label="Farbe ${col}"></button>`).join('')}</div>
-    ${c.fixed ? `<p class="hint" style="margin-top:16px;color:var(--t2);font-size:14px">Auffangkategorie für alles, was keiner anderen Kategorie zugeordnet wird. Sie hat keine Stichwörter.</p>` :
+    ${c.fixed ? `<p class="hint" style="margin-top:16px;color:var(--t2);font-size:14px">Auffangkategorie für alles, was keiner anderen Kategorie zugeordnet wird. Sie hat keine Stichwörter. Löschst du sie, gelten solche Buchungen als «Ohne Kategorie» und du ordnest sie im Zuordnungsfenster zu.</p>` :
     `<h3>Stichwörter</h3><textarea id="ceKw" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ein Stichwort pro Zeile, z. B.&#10;migros&#10;coop">${esc(c.kw.join('\n'))}</textarea>
     <p class="hint" style="font-size:13px;color:var(--t2);margin:6px 2px 0">Gross-/Kleinschreibung egal. Wörter mit bis zu 3 Zeichen zählen nur als ganzes Wort.</p>`}
     <div class="row2"><button class="btn ghost" data-act="close">Abbrechen</button><button class="btn" data-act="csave">Speichern</button></div>
+    ${!c.isNew && c.fixed ? `<div class="row2"><button class="btn danger" data-act="cdelfix">Kategorie löschen</button></div>` : ''}
     ${!c.isNew && !c.fixed ? `<div class="row2"><button class="btn ghost sm" data-act="cmove" data-d="-1">Priorität höher</button><button class="btn ghost sm" data-act="cmove" data-d="1">Priorität tiefer</button><button class="btn danger sm" data-act="cdel">Löschen</button></div>` : ''}`);
 }
 function readCatEditor() {
@@ -1762,6 +1772,23 @@ document.addEventListener('click', async e => {
     case 'who': S.who = el.dataset.p; S.selM = null; S.openCat = null; S.showRest = false; S.fcat = 'all'; persist(); render(); break;
     case 'pickmonth': S.year = el.dataset.m; S.selM = el.dataset.m; S.view = 'overview'; render(); window.scrollTo(0, 0); break;
     case 'togglerest': S.showRest = !S.showRest; render(); break;
+    case 'cdelfix': {
+      const c = S.cats.find(x => x.id === S.edit.id); if (!c) break;
+      const open = S.tx.filter(t => t.cat === c.id);
+      if (!confirm(`Kategorie «${c.name}» löschen?` + (open.length ? ` ${open.length} ${open.length === 1 ? 'Buchung ist' : 'Buchungen sind'} darin; du ordnest sie gleich zu.` : ''))) break;
+      c.hidden = true; c.name = 'Ohne Kategorie'; delete S.budgets[c.id];
+      saveCats(); removeSheet(); S.edit = null; annotate(); render();
+      if (open.length) startReview(open); else toast('Kategorie gelöscht');
+      break;
+    }
+    case 'crestore': {
+      const c = S.cats.find(x => x.id === el.dataset.c); if (!c) break;
+      c.hidden = false; c.name = c.id === 'diverses' ? 'Diverses' : 'Übrige Einnahmen'; saveCats(); render(); toast(`«${c.name}» wird wieder verwendet`); break;
+    }
+    case 'reviewopen': {
+      const open = S.tx.filter(t => mine(t) && isOpen(t)).sort((a, b) => a.date.localeCompare(b.date));
+      if (open.length) startReview(open); break;
+    }
     case 'togglefix': S.showAllFix = !S.showAllFix; render(); break;
     case 'tax': S.view = 'tax'; S.taxOpen = null; closeSheet(); render(); window.scrollTo(0, 0); break;
     case 'taxyear': S.taxYear = el.dataset.y; S.taxOpen = null; render(); break;
@@ -1841,7 +1868,7 @@ document.addEventListener('click', async e => {
     case 'csave': {
       readCatEditor(); const c = S.edit;
       if (!c.name) { toast('Bitte einen Namen eingeben'); break; }
-      const clean = {id: c.id, name: c.name, type: c.type, color: validColor(c.color), kw: c.fixed ? [] : c.kw, fixed: !!c.fixed};
+      const clean = {id: c.id, name: c.name, type: c.type, color: validColor(c.color), kw: c.fixed ? [] : c.kw, fixed: !!c.fixed, hidden: !!c.hidden};
       const i = S.cats.findIndex(x => x.id === c.id);
       if (i >= 0) S.cats[i] = clean; else S.cats.splice(Math.max(0, S.cats.findIndex(x => x.fixed)), 0, clean);
       saveCats(); closeSheet(); render(); toast('Kategorie gespeichert'); break;

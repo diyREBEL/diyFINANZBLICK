@@ -213,6 +213,7 @@ body.locked{overflow:hidden}
 .lmsg{color:var(--neg);font-size:14px;font-weight:600;min-height:20px;margin:6px 0}
 input[type=password]{font:inherit;font-size:16px;color:var(--t1);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%;-webkit-appearance:none;appearance:none}
 .sheet input[type=password]{background-color:var(--card2);border-color:transparent}
+input[type=date]{font:inherit;font-size:16px;color:var(--t1);background:var(--card2);border:0;border-radius:12px;padding:10px 12px;width:100%;min-height:44px;box-sizing:border-box;-webkit-appearance:none;appearance:none;text-align:left}
 .btn:disabled{opacity:.55}
 .secrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0 12px}
 .secrow b{display:block;font-size:15px;font-weight:600}
@@ -336,8 +337,9 @@ const mLabel = k => { const [y, m] = k.split('-'); return MONL[+m - 1] + ' ' + y
 const dLabel = d => { const [y, m, dd] = d.split('-'); return dd + '.' + m + '.' + y; };
 const fmtK = v => Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('de-CH', {maximumFractionDigits: 1}) + 'k' : String(Math.round(v));
 
-const APP_VERSION = '1.2.2';
+const APP_VERSION = '1.2.3';
 const CHANGELOG = [
+  ['1.2.3', '08.12.2026', ['Datum einer Buchung lässt sich anpassen', 'Zeitraum: Monat (Standard, neuster Monat) oder Jahr; «Gesamter Zeitraum» entfällt']],
   ['1.2.2', '08.12.2026', ['«Diverses» und «Übrige Einnahmen» lassen sich löschen. Buchungen ohne Kategorie öffnen dann das Zuordnungsfenster und werden oben als offen angezeigt.']],
   ['1.2.1', '08.12.2026', ['Ausgleich zwischen euch («Zwischen uns») zählt in der Personen-Ansicht zu den Einnahmen bzw. wird abgezogen; im Haushalt bleibt er neutral', 'Haushaltsvergleich mit den Zeilen «Ausgleich» und «Verfügbar»']],
   ['1.2.0', '08.12.2026', ['Umbuchungen zwischen euch werden automatisch erkannt (gleicher Betrag, Gegenbuchung innert 5 Tagen)', 'Monatsbudgets pro Kategorie, mit Richtwerten der Budgetberatung Schweiz', 'Fixkosten und variable Kosten, wiederkehrende Zahlungen werden erkannt', 'Namen der Personen änderbar', 'Steuerübersicht pro Jahr', 'Versionsanzeige']],
@@ -457,7 +459,7 @@ async function setDEK(raw) { SEC.raw = raw; SEC.key = await crypto.subtle.import
 const meta = () => LS.get(K_META, null);
 
 function vaultData() {
-  return {v: 3, cats: S.cats, ovr: S.ovr, map: S.mapSaved, persons: S.persons, who: S.who, budgets: S.budgets, fixOv: S.fixOv, seenVersion: S.seenVersion, tx: S.demo ? [] : S.tx.map(({id, date, text, amount, p}) => ({id, date, text, amount, p}))};
+  return {v: 3, cats: S.cats, ovr: S.ovr, map: S.mapSaved, persons: S.persons, who: S.who, budgets: S.budgets, fixOv: S.fixOv, seenVersion: S.seenVersion, tx: S.demo ? [] : S.tx.map(({id, date, text, amount, p, od}) => od ? {id, date, text, amount, p, od} : {id, date, text, amount, p})};
 }
 function applyData(d) {
   d = d || {};
@@ -475,7 +477,7 @@ function applyData(d) {
     const i = S.cats.findIndex(c => c.id === 'sparen');
     S.cats.splice(i < 0 ? 0 : i + 1, 0, clone(DEFAULT_CATS.find(c => c.id === 'intern')));
   }
-  S.tx = (Array.isArray(d.tx) ? d.tx : []).filter(t => t && t.id && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && typeof t.amount === 'number').map(t => prepTx({id: String(t.id), date: t.date, text: String(t.text || ''), amount: t.amount, p: pids.includes(t.p) ? t.p : pids[0]}));
+  S.tx = (Array.isArray(d.tx) ? d.tx : []).filter(t => t && t.id && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && typeof t.amount === 'number').map(t => prepTx({id: String(t.id), date: t.date, text: String(t.text || ''), amount: t.amount, p: pids.includes(t.p) ? t.p : pids[0], od: /^\d{4}-\d{2}-\d{2}$/.test(t.od) ? t.od : undefined}));
   S.tx.sort((a, b) => b.date.localeCompare(a.date));
   S.demo = false; compile();
 }
@@ -1015,7 +1017,7 @@ async function importFiles(files) {
 function afterImport(added, dup, errors) {
   saveTx(); annotate();
   const ms = monthSeries(S.tx.filter(mine));
-  if (ms.length) { S.month = ms[ms.length - 1].key; S.selM = null; }
+  if (ms.length) { S.month = ms[ms.length - 1].key; S.selM = null; S.year = 'all'; }
   if (errors.length) toast(errors[0], 5000);
   else if (added.length || dup) { const np = added.filter(t => t.pair).length; toast(added.length + ' Buchungen für ' + pName(S.importFor) + ' importiert' + (dup ? ' · ' + dup + ' bereits vorhanden' : '') + (np ? ' · ' + np + ' Umbuchung' + (np === 1 ? '' : 'en') + ' zwischen euch erkannt' : ''), 4000); }
   render();
@@ -1097,6 +1099,7 @@ const TITLES = {overview: 'Übersicht', month: 'Monat', tx: 'Buchungen', cats: '
 
 function render() {
   if (!SEC.key) return;
+  ensurePeriod();
   document.querySelectorAll('.scroll[data-sid]').forEach(el => { S.scroll[el.dataset.sid] = el.scrollLeft; });
   annotate();
   $('#title').textContent = S.view === 'overview' && S.who === 'all' ? 'Haushalt' : TITLES[S.view];
@@ -1113,12 +1116,18 @@ function kpi(label, value, sub, dot, cls) {
 }
 const money = (v, sign) => `<small>CHF</small>${sign && v > 0 ? '+' : ''}${v < 0 ? '−' : ''}${chf0(Math.abs(v))}`;
 function demoBanner() { return S.demo ? `<div class="banner"><span>Du siehst erfundene Beispieldaten.</span><button class="btn sm" data-act="import">Eigene Datei</button></div>` : ''; }
+/* Zeitraum: ein Monat (Standard: der neuste) oder ein ganzes Jahr */
+function ensurePeriod() {
+  const ms = [...new Set(S.tx.filter(mine).map(t => t.date.slice(0, 7)))].sort(); if (!ms.length) return;
+  const ys = new Set(ms.map(k => k.slice(0, 4)));
+  if (S.year === 'all' || (S.year.length === 7 && !ms.includes(S.year)) || (S.year.length === 4 && !ys.has(S.year))) { S.year = ms[ms.length - 1]; S.selM = null; }
+}
 function yearChips() {
-  const ys = years(); if (ys.length < 1) return '';
+  const ys = years().reverse(); if (ys.length < 1) return '';
   const ms = [...new Set(S.tx.filter(mine).map(t => t.date.slice(0, 7)))].sort().reverse();
   const isM = S.year.length === 7;
-  return `<div class="chips">${['all', ...ys].map(y => `<button class="chip ${S.year === y ? 'on' : ''}" data-act="year" data-y="${y}">${y === 'all' ? 'Gesamter Zeitraum' : y}</button>`).join('')}
-    <select class="chip ${isM ? 'on' : ''}" id="pmonth" aria-label="Einzelnen Monat wählen"><option value="">Monat …</option>${ms.map(k => `<option value="${k}" ${S.year === k ? 'selected' : ''}>${mLabel(k)}</option>`).join('')}</select></div>`;
+  return `<div class="chips"><select class="chip ${isM ? 'on' : ''}" id="pmonth" aria-label="Monat wählen">${isM ? '' : '<option value="">Monat …</option>'}${ms.map(k => `<option value="${k}" ${S.year === k ? 'selected' : ''}>${mLabel(k)}</option>`).join('')}</select>
+    ${ys.map(y => `<button class="chip ${S.year === y ? 'on' : ''}" data-act="year" data-y="${y}">Jahr ${y}</button>`).join('')}</div>`;
 }
 function personSeg() {
   return `<div class="pseg" role="tablist" aria-label="Person wählen">${S.persons.map((x, i) => `<button role="tab" aria-selected="${S.who === x.id}" class="${S.who === x.id ? 'on' : ''}" data-act="who" data-p="${x.id}"><span class="av" style="background:${i ? 'var(--pb)' : 'var(--pa)'}">${esc(x.name.slice(0, 1).toUpperCase())}</span>${esc(x.name)}</button>`).join('')}<button role="tab" aria-selected="${S.who === 'all'}" class="${S.who === 'all' ? 'on' : ''}" data-act="who" data-p="all">Haushalt</button></div>`;
@@ -1622,8 +1631,9 @@ function openTx(id) {
   const options = S.cats.filter(c => fits(c, t.amount) && !c.hidden);
   S.sheet = {id, sel: t.cat};
   openSheet(`<div class="sh-amt ${t.amount > 0 ? 'pos' : ''}">${t.amount > 0 ? '+' : '−'}${chf(Math.abs(t.amount))}</div>
-    <div class="sh-sub">${dLabel(t.date)} · ${t.amount > 0 ? 'Gutschrift' : 'Belastung'}</div>
+    <div class="sh-sub">${dLabel(t.date)} · ${t.amount > 0 ? 'Gutschrift' : 'Belastung'}${t.od ? ' · Datum angepasst' : ''}</div>
     <div class="sh-text">${esc(t.text || 'Ohne Buchungstext')}</div>
+    <label class="field"><span>Datum${t.od ? ` (ursprünglich ${dLabel(t.od)})` : ''}</span><input type="date" id="txDate" value="${t.date}" min="1990-01-01" max="2100-12-31"></label>
     ${pairInfo(t)}${fixInfo(t)}
     <h3>Kategorie</h3><div class="pick" id="pick">${options.map(c => `<button class="pc ${c.id === t.cat ? 'on' : ''}" data-act="pick" data-c="${c.id}"><i class="dot" style="background:${c.color}"></i>${esc(c.name)}</button>`).join('')}</div>
     <label class="chk"><input type="checkbox" id="mkRule"> Ähnliche Buchungen künftig automatisch so zuordnen</label>
@@ -1857,8 +1867,16 @@ document.addEventListener('click', async e => {
         const kw = $('#ruleKw').value.trim().toLowerCase();
         if (kw) { const c = getCat(cid); if (c && !c.fixed) { if (!c.kw.includes(kw)) c.kw.push(kw); saveCats(); } else { toast('Für Auffangkategorien gibt es keine Regeln'); } }
       }
-      if (t) { S.ovr[t.id] = cid; saveOvr(); }
-      closeSheet(); render(); toast('Gespeichert'); break;
+      let moved = false;
+      if (t) {
+        if (cid !== t.cat || S.ovr[t.id]) { S.ovr[t.id] = cid; saveOvr(); }
+        const nd = ($('#txDate').value || '').trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(nd) && nd !== t.date) {
+          if (!t.od) t.od = t.date; if (nd === t.od) delete t.od;
+          t.date = nd; S.tx.sort((a, b) => b.date.localeCompare(a.date)); persist(); moved = true;
+        }
+      }
+      closeSheet(); render(); toast(moved ? 'Gespeichert · Datum ' + dLabel(t.date) : 'Gespeichert'); break;
     }
     case 'unovr': delete S.ovr[S.sheet.id]; saveOvr(); closeSheet(); render(); break;
     case 'editcat': openCatEditor(el.dataset.c); break;
@@ -2002,7 +2020,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'file') { const f = [...t.files]; t.value = ''; importFiles(f); }
-  else if (t.id === 'pmonth') { S.year = t.value || 'all'; S.selM = t.value || null; render(); }
+  else if (t.id === 'pmonth') { if (t.value) { S.year = t.value; S.selM = t.value; render(); } }
   else if (t.id === 'bfile') {
     const f = t.files[0]; t.value = ''; if (!f) return;
     f.text().then(txt => {

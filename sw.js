@@ -1,7 +1,7 @@
 // Finanzblick Service Worker: Programmdateien für den Offline-Betrieb zwischenspeichern.
 // Netzwerk zuerst (für Updates), ohne Verbindung aus dem Zwischenspeicher.
 // Dieser Worker lädt ausschliesslich die eigenen App-Dateien. Finanzdaten kennt er nicht.
-const CACHE = 'finanzblick-v5';
+const CACHE = 'finanzblick-v6';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

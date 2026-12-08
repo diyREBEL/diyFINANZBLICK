@@ -1,6 +1,6 @@
 # Finanzblick
 
-Bankbuchungen (Excel-Export, z. B. Alternative Bank Schweiz) für zwei Personen auswerten: Kategorien, Monatsübersicht, Haushaltsvergleich, Grafiken.
+Bankbuchungen (Excel-Export, z. B. Alternative Bank Schweiz) für zwei Personen auswerten: Kategorien, Monatsübersicht, Haushaltsvergleich, Budgets, Fixkosten, Steuerübersicht, Grafiken.
 
 App: https://diyrebel.github.io/diyFINANZBLICK/
 
@@ -9,3 +9,5 @@ App: https://diyrebel.github.io/diyFINANZBLICK/
   Schlüssel aus Passwort (PBKDF2-SHA-256, 600'000 Runden) oder Face ID (Passkey mit PRF, iOS 18+).
 - Eine Content Security Policy verbietet der Seite jede Datenverbindung.
 - Dieses Repository enthält nur den Programmcode, keine Finanzdaten.
+
+Budget-Richtwerte: Budgetbeispiele für Familien mit 2 Kindern, Dachverband Budgetberatung Schweiz (Version 2025/2026), www.budgetberatung.ch
